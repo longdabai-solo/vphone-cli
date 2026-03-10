@@ -1,0 +1,4 @@
+2026-03-10 | FIX | patch_thid_should_crash: return True (value already 0 in PCC kernel, string only in __PRELINK_INFO)
+2026-03-10 | FIX | patch_nvram_verify_permission: IONVRAMController vtable discovery chain (string → metaclass ctor → PAC disc → __DATA_CONST vtable → BL memmove NOP)
+2026-03-10 | FIX | patch_hook_cred_label_update_execve: added fallback to find vnode_getattr via hook BL targets + mov #0x380 pattern
+2026-03-11 | FIX | fw_patch_jb.py kernelcache search pattern: "research" → "release" (matches actual filename)

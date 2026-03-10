@@ -54,7 +54,7 @@ COMPONENTS = [
      ["Firmware/txm.iphoneos.research.im4p"],
      patch_txm_jb, True),
     ("kernelcache (JB)", True,
-     ["kernelcache.research.vphone600"],
+     ["kernelcache.release.vphone600"],
      patch_kernelcache_jb, True),
 ]
 
