@@ -10,3 +10,11 @@
 ## Notes
 - fw_patch_jb.py: runs base fw_patch.py first, then JB extension patches (iBSS, TXM, kernel)
 - All patcher scripts are in scripts/patchers/
+
+## BLOCKER: patches-jb PR creation failed (2026-03-12)
+
+`git push -u origin patches-jb` returned HTTP 403 (Permission denied to longdabai-solo).
+Account does not have push access to Lakr233/vphone-cli.
+
+**Next action**: User needs to either fork the repo and push there, or grant push access.
+PR creation cannot proceed until push succeeds.
