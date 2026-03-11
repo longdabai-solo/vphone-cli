@@ -69,6 +69,7 @@ class IBootJBPatcher(IBootPatcher):
         return refs
 
     def patch_skip_generate_nonce(self):
+        """Skip generate_nonce call in iBSS boot path; keeps apnonce stable across reboots so SHSH blobs remain valid."""
         refs = self._find_string_refs(b"boot-nonce")
         if not refs:
             self._log("  [-] iBSS JB: no refs to 'boot-nonce'")
