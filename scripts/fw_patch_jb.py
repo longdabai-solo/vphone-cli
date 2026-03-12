@@ -6,7 +6,8 @@ Usage:
     python3 fw_patch_jb.py [vm_directory]
 
 This script runs base `fw_patch.py` first, then applies additional JB-oriented
-patches found dynamically.
+patches found dynamically.  Each patcher phase is wrapped in error handling
+so failures report the component name clearly.
 """
 
 import os
@@ -25,24 +26,36 @@ from patchers.txm_jb import TXMJBPatcher
 
 
 def patch_ibss_jb(data):
-    p = IBootJBPatcher(data, mode="ibss", label="Loaded iBSS", verbose=True)
-    n = p.apply()
-    print(f"  [+] {n} iBSS JB patches applied dynamically")
-    return n > 0
+    try:
+        p = IBootJBPatcher(data, mode="ibss", label="Loaded iBSS", verbose=True)
+        n = p.apply()
+        print(f"  [+] {n} iBSS JB patches applied dynamically")
+        return n
+    except Exception as e:
+        print(f"  [-] iBSS JB patcher error: {e}")
+        return 0
 
 
 def patch_kernelcache_jb(data):
-    kp = KernelJBPatcher(data, verbose=True)
-    n = kp.apply()
-    print(f"  [+] {n} kernel JB patches applied dynamically")
-    return n > 0
+    try:
+        kp = KernelJBPatcher(data, verbose=True)
+        n = kp.apply()
+        print(f"  [+] {n} kernel JB patches applied dynamically")
+        return n
+    except Exception as e:
+        print(f"  [-] kernel JB patcher error: {e}")
+        return 0
 
 
 def patch_txm_jb(data):
-    p = TXMJBPatcher(data, verbose=True)
-    n = p.apply()
-    print(f"  [+] {n} TXM JB patches applied dynamically")
-    return n > 0
+    try:
+        p = TXMJBPatcher(data, verbose=True)
+        n = p.apply()
+        print(f"  [+] {n} TXM JB patches applied dynamically")
+        return n
+    except Exception as e:
+        print(f"  [-] TXM JB patcher error: {e}")
+        return 0
 
 
 COMPONENTS = [
@@ -60,22 +73,34 @@ COMPONENTS = [
 
 
 def patch_component(path, patch_fn, name, preserve_payp):
+    """Load, patch, and save a single firmware component.
+
+    Returns the number of patches applied, or 0 on failure.
+    Each call is wrapped in its own try/except so failures are
+    reported clearly with the component name.
+    """
     print(f"\n{'=' * 60}")
-    print(f"  {name}: {path}")
+    print(f"  [*] {name}: {path}")
     print(f"{'=' * 60}")
 
-    im4p, data, was_im4p, original_raw = load_firmware(path)
-    fmt = "IM4P" if was_im4p else "raw"
-    extra = f", fourcc={im4p.fourcc}" if was_im4p and im4p else ""
-    print(f"  format: {fmt}{extra}, {len(data)} bytes")
+    try:
+        im4p, data, was_im4p, original_raw = load_firmware(path)
+        fmt = "IM4P" if was_im4p else "raw"
+        extra = f", fourcc={im4p.fourcc}" if was_im4p and im4p else ""
+        print(f"  format: {fmt}{extra}, {len(data)} bytes")
 
-    if not patch_fn(data):
-        print(f"  [-] FAILED: {name}")
-        sys.exit(1)
+        n_patches = patch_fn(data)
+        if n_patches <= 0:
+            print(f"  [-] FAILED: {name}: patcher returned 0 patches")
+            return 0
 
-    save_firmware(path, im4p, data, was_im4p,
-                  original_raw if preserve_payp else None)
-    print(f"  [+] saved ({fmt})")
+        save_firmware(path, im4p, data, was_im4p,
+                      original_raw if preserve_payp else None)
+        print(f"  [+] saved ({fmt})")
+        return n_patches
+    except Exception as e:
+        print(f"  [-] FAILED: {name}: {e}")
+        return 0
 
 
 def main():
@@ -89,26 +114,53 @@ def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     fw_patch_script = os.path.join(script_dir, "fw_patch.py")
 
+    # ── Phase 1: Run base fw_patch ─────────────────────────────────
     print("[*] Running base fw_patch first ...", flush=True)
-    subprocess.run([sys.executable, fw_patch_script, vm_dir], check=True)
+    try:
+        subprocess.run([sys.executable, fw_patch_script, vm_dir], check=True)
+    except subprocess.CalledProcessError as e:
+        print(f"[-] Base fw_patch failed (exit {e.returncode})")
+        sys.exit(1)
 
     restore_dir = find_restore_dir(vm_dir)
     if not restore_dir:
         print(f"[-] No *Restore* directory found in {vm_dir}")
         sys.exit(1)
 
-    print(f"[*] VM directory:      {vm_dir}")
+    print(f"\n[*] VM directory:      {vm_dir}")
     print(f"[*] Restore directory: {restore_dir}")
     print(f"[*] Applying {len(COMPONENTS)} JB extension components ...")
+
+    # ── Phase 2: Apply JB extension patches ────────────────────────
+    summary = {}
+    failed = False
 
     for name, in_restore, patterns, patch_fn, preserve_payp in COMPONENTS:
         search_base = restore_dir if in_restore else vm_dir
         path = find_file(search_base, patterns, name)
-        patch_component(path, patch_fn, name, preserve_payp)
+        n = patch_component(path, patch_fn, name, preserve_payp)
+        summary[name] = n
+        if n <= 0:
+            failed = True
 
+    # ── Summary ────────────────────────────────────────────────────
+    total = sum(summary.values())
     print(f"\n{'=' * 60}")
-    print("  JB extension patching complete!")
+    print(f"  JB Extension Patch Summary")
     print(f"{'=' * 60}")
+    for comp_name, count in summary.items():
+        status = "OK" if count > 0 else "FAIL"
+        print(f"  {comp_name:20s}  {count:4d} patches  [{status}]")
+    print(f"  {'─' * 40}")
+    print(f"  {'Total':20s}  {total:4d} patches")
+    print(f"{'=' * 60}")
+
+    if failed:
+        print("\n[-] One or more JB components failed. See above.")
+        sys.exit(1)
+
+    print("\n[+] All JB extension patches applied successfully!")
+    sys.exit(0)
 
 
 if __name__ == "__main__":
