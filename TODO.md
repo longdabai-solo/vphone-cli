@@ -4,7 +4,7 @@
 - [x] JB patchers: kernel_jb.py, txm_jb.py, iboot_jb.py created
 - [x] 22/22 JB kernel patches passing
 - [x] Fix kernelcache filename in fw_patch_jb.py
-- [ ] Open PR: patches-jb → main
+- [ ] Open PR: user action required (fork push or access grant) — see plans/pr-patches-jb.md
 - [ ] Integration test with actual kernelcache (requires VM setup)
 
 ## Notes
