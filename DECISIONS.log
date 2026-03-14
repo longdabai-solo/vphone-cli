@@ -7,3 +7,4 @@
 2026-03-13 | FIX | fw_patch_jb.py: added per-component error handling (5 try blocks), summary table, proper exit codes; removed WIP marker from CLAUDE.md
 2026-03-13 | ASSET | Created scripts/test_patchers_jb.py offline self-test + Makefile test_patchers_jb target (6 checks: imports, methods, signature, patch count, TXM, iBoot)
 2026-03-13 | FIX | heal-20260313-120000-pm-improvement-fw-patch-jb-polish: false-positive acceptance failure — all 3 checks pass (import OK, 5 try blocks, WIP removed). Work completed in attempt 1 (commit 6115bef). Root cause: dispatcher acceptance gate disagreed with actual state.
+2026-03-14 | TECH | Committed 5 uncommitted files to patches-jb in 2 commits: test_patchers_jb.py + plans/ (3bdcc16), AGENTS + DECISIONS + Makefile (c47d201)
