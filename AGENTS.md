@@ -362,7 +362,7 @@ Branch is 8 commits ahead of `main`. All changes are **additive** — non-JB cod
 | `kernel_jb.py` | **New file** — 2128 lines | N/A |
 | `txm_jb.py` | **New file** — 335 lines | N/A |
 | `iboot_jb.py` | **New file** — 105 lines | N/A |
-| `fw_patch_jb.py` | **New file** — 115 lines (WIP) | N/A |
+| `fw_patch_jb.py` | **New file** — JB firmware patch orchestrator | N/A |
 | `cfw_install_jb.sh` | **New file** — 214 lines | N/A |
 | `cfw_jb_input.tar.zst` | **New file** — JB resources | N/A |
 | `Makefile` | +JB targets (`fw_patch_jb`, `cfw_install_jb`) | None (additive) |

@@ -31,6 +31,7 @@ help:
 	@echo "Setup (one-time):"
 	@echo "  make setup_venv              Create Python .venv"
 	@echo "  make setup_libimobiledevice  Build libimobiledevice toolchain"
+	@echo "  make test_patchers_jb        Offline self-test for JB patchers"
 	@echo ""
 	@echo "Build:"
 	@echo "  make build                   Build + sign vphone-cli"
@@ -72,6 +73,15 @@ setup_venv:
 
 setup_libimobiledevice:
 	bash $(SCRIPTS)/setup_libimobiledevice.sh
+
+# ═══════════════════════════════════════════════════════════════════
+# Test
+# ═══════════════════════════════════════════════════════════════════
+
+.PHONY: test_patchers_jb
+
+test_patchers_jb:
+	cd $(SCRIPTS) && $(PYTHON) test_patchers_jb.py
 
 # ═══════════════════════════════════════════════════════════════════
 # Build

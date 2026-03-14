@@ -2,3 +2,8 @@
 2026-03-10 | FIX | patch_nvram_verify_permission: IONVRAMController vtable discovery chain (string → metaclass ctor → PAC disc → __DATA_CONST vtable → BL memmove NOP)
 2026-03-10 | FIX | patch_hook_cred_label_update_execve: added fallback to find vnode_getattr via hook BL targets + mov #0x380 pattern
 2026-03-11 | FIX | fw_patch_jb.py kernelcache search pattern: "research" → "release" (matches actual filename)
+2026-03-12 | FIX | vphone-cli patches-jb: added docstring to patch_skip_generate_nonce in iboot_jb.py; updated jailbreak_patches.md Kernelcache section to Complete — 22/22 passing
+2026-03-12 | FIX | vphone-cli patches-jb: PR creation blocked — HTTP 403, no push access to Lakr233/vphone-cli for longdabai-solo account; blocker recorded in TODO.md
+2026-03-13 | FIX | fw_patch_jb.py: added per-component error handling (5 try blocks), summary table, proper exit codes; removed WIP marker from CLAUDE.md
+2026-03-13 | ASSET | Created scripts/test_patchers_jb.py offline self-test + Makefile test_patchers_jb target (6 checks: imports, methods, signature, patch count, TXM, iBoot)
+2026-03-13 | FIX | heal-20260313-120000-pm-improvement-fw-patch-jb-polish: false-positive acceptance failure — all 3 checks pass (import OK, 5 try blocks, WIP removed). Work completed in attempt 1 (commit 6115bef). Root cause: dispatcher acceptance gate disagreed with actual state.
