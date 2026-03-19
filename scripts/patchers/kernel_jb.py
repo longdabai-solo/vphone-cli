@@ -256,6 +256,7 @@ class KernelJBPatcher(KernelPatcher):
     # ══════════════════════════════════════════════════════════════
 
     def find_all(self):
+        """Run all JB patch finders and return list of (offset, bytes, name) tuples."""
         self.patches = []
 
         # Group A: Existing patches
@@ -291,6 +292,7 @@ class KernelJBPatcher(KernelPatcher):
         return self.patches
 
     def apply(self):
+        """Apply all JB patches to the kernel data buffer. Returns patch count."""
         patches = self.find_all()
         for off, patch_bytes, _ in patches:
             self.data[off:off + len(patch_bytes)] = patch_bytes
