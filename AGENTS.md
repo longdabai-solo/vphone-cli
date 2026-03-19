@@ -365,24 +365,16 @@ Branch is 8 commits ahead of `main`. All changes are **additive** — non-JB cod
 | `fw_patch_jb.py` | **New file** — JB firmware patch orchestrator | N/A |
 | `cfw_install_jb.sh` | **New file** — 214 lines | N/A |
 | `cfw_jb_input.tar.zst` | **New file** — JB resources | N/A |
-| `Makefile` | +JB targets (`fw_patch_jb`, `cfw_install_jb`) | None (additive) |
+| `Makefile` | +JB targets (`fw_patch_jb`, `cfw_install_jb`, `test_patchers_jb`) | None (additive) |
+| `test_patchers_jb.py` | **New file** — offline self-test (9 checks) | N/A |
 | `AGENTS.md` | Documentation updates | N/A |
 
 ### Patch Counts
 
 **Base patcher** (`kernel.py`): **25 patches** — verified identical to main.
 
-**JB patcher** (`kernel_jb.py`): **160 patches** from 22 methods:
-- **19 of 22 PASSING** — Groups A (sandbox hooks, AMFI, execve), B (string-anchored), C (shellcode)
-- **3 FAILING** — see below
-
-### 3 Remaining Failures
-
-| Patch | Upstream Offset | Root Cause | Proposed Strategy |
-|-------|----------------|------------|-------------------|
-| `patch_nvram_verify_permission` | NOP BL at `0x1234034` | 332 identical IOKit methods match structural filter; "krn." string leads to wrong function | Find via "IONVRAMController" string → metaclass ctor → PAC disc `#0xcda1` → search `__DATA_CONST` vtable entries (first entry after 3 nulls) with matching PAC disc + BL to memmove |
-| `patch_thid_should_crash` | Zero `0x67EB50` | String in `__PRELINK_INFO` plist (no code refs); value already `0x00000000` in PCC kernel | Safe to return True (no-op); or find via `sysctl_oid` struct search in `__DATA` |
-| `patch_hook_cred_label_update_execve` | Shellcode at `0xAB17D8` + ops table at `0xA54518` | Needs `_vfs_context_current` (`0xCC5EAC`) and `_vnode_getattr` (`0xCC91C0`) — 0 symbols available | Find via sandbox ops table → original hook func → BL targets by caller count (vfs_context_current = highest, vnode_getattr = near `mov wN, #0x380`) |
+**JB patcher** (`kernel_jb.py`): **~160 patches** from 22 methods:
+- **22/22 PASSING** — Groups A (sandbox hooks, AMFI, execve), B (string-anchored), C (shellcode)
 
 ### Key Findings (from `researchs/kernel_jb_remaining_patches.md`)
 
