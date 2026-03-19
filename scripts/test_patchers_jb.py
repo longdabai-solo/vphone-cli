@@ -16,6 +16,7 @@ import inspect
 import struct
 import sys
 import traceback
+from collections import defaultdict
 
 from keystone import Ks, KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN as KS_MODE_LE
 
@@ -30,6 +31,7 @@ def _asm(s, addr=0):
 
 OK = 0
 FAIL = 0
+PACIBSP = b'\x7f\x23\x03\xd5'
 
 
 def check(label, fn):
@@ -267,6 +269,150 @@ def test_txm_jb_developer_mode_bypass():
     assert pb == NOP, f"patch bytes not NOP: {pb.hex()}"
 
 
+def _make_kernel_jb_patcher(blob):
+    """Create a KernelJBPatcher from a synthetic blob, bypassing Mach-O init."""
+    from patchers.kernel_jb import KernelJBPatcher
+    p = object.__new__(KernelJBPatcher)
+    p.data, p.raw, p.size = bytearray(blob), bytes(blob), len(blob)
+    p.base_va, p.verbose, p.panic_off = 0, False, -1
+    p.kern_text = (0, len(blob))
+    p.code_ranges = [(0, len(blob))]
+    p.all_segments, p.patches, p.kext_ranges = [], [], {}
+    p.symbols = {}
+    # Build ADRP index
+    p.adrp_by_page = defaultdict(list)
+    for off in range(0, len(blob) - 3, 4):
+        insn = struct.unpack_from("<I", blob, off)[0]
+        if (insn & 0x9F000000) != 0x90000000:
+            continue
+        rd = insn & 0x1F
+        immhi, immlo = (insn >> 5) & 0x7FFFF, (insn >> 29) & 0x3
+        imm = (immhi << 2) | immlo
+        if imm & (1 << 20):
+            imm -= (1 << 21)
+        p.adrp_by_page[(off & ~0xFFF) + (imm << 12)].append((off, rd))
+    # Build BL index
+    p.bl_callers = defaultdict(list)
+    for off in range(0, len(blob) - 3, 4):
+        insn = struct.unpack_from("<I", blob, off)[0]
+        if (insn & 0xFC000000) != 0x94000000:
+            continue
+        imm26 = insn & 0x3FFFFFF
+        if imm26 & (1 << 25):
+            imm26 -= (1 << 26)
+        target = off + imm26 * 4
+        if 0 <= target < len(blob):
+            p.bl_callers[target].append(off)
+    return p
+
+
+def _make_kernel_blob(string, string_off=0x400):
+    """Create a 0x3000-byte blob: zeroed string area + NOP code area."""
+    size = 0x3000
+    blob = bytearray(size)
+    for i in range(0x800, size, 4):
+        blob[i:i + 4] = b'\x1f\x20\x03\xd5'
+    blob[string_off:string_off + len(string)] = string
+    return blob
+
+
+def _build_kernel_stub_io_secure_bsd_root():
+    """'SecureRootName' + ADRP/ADD xref + CBZ forward guard."""
+    blob = _make_kernel_blob(b"SecureRootName\x00")
+    blob[0xFF0:0xFF4] = PACIBSP
+    blob[0x1000:0x1004] = _asm("adrp x0, #0x0", addr=0x1000)
+    blob[0x1004:0x1008] = _asm("add x0, x0, #0x400")
+    blob[0x1010:0x1014] = _asm("cbz x0, #0x1030", addr=0x1010)
+    blob[0x1100:0x1104] = PACIBSP
+    return blob
+
+
+def test_kernel_jb_io_secure_bsd_root():
+    """Verify patch_io_secure_bsd_root patches CBZ → unconditional B."""
+    blob = _build_kernel_stub_io_secure_bsd_root()
+    p = _make_kernel_jb_patcher(blob)
+    result = p.patch_io_secure_bsd_root()
+    assert result is True, "patch_io_secure_bsd_root returned False"
+    patches = [x for x in p.patches if "IOSecureBSDRoot" in x[2]]
+    assert len(patches) == 1, f"expected 1 patch, got {len(patches)}"
+    assert patches[0][0] == 0x1010, f"wrong offset: 0x{patches[0][0]:X}"
+
+
+def _build_kernel_stub_shared_region_map():
+    """'/private/preboot/Cryptexes' + ADRP/ADD + CMP reg,reg + B.NE."""
+    blob = _make_kernel_blob(b"/private/preboot/Cryptexes\x00")
+    blob[0xFF0:0xFF4] = PACIBSP
+    blob[0x1000:0x1004] = _asm("adrp x0, #0x0", addr=0x1000)
+    blob[0x1004:0x1008] = _asm("add x0, x0, #0x400")
+    blob[0x1010:0x1014] = _asm("cmp x1, x2")
+    blob[0x1014:0x1018] = _asm("b.ne #0x20", addr=0x1014)
+    blob[0x1100:0x1104] = PACIBSP
+    return blob
+
+
+def test_kernel_jb_shared_region_map():
+    """Verify patch_shared_region_map patches CMP → CMP x0,x0."""
+    blob = _build_kernel_stub_shared_region_map()
+    p = _make_kernel_jb_patcher(blob)
+    result = p.patch_shared_region_map()
+    assert result is True, "patch_shared_region_map returned False"
+    patches = [x for x in p.patches if "shared_region" in x[2]]
+    assert len(patches) == 1, f"expected 1 patch, got {len(patches)}"
+    assert patches[0][0] == 0x1010, f"wrong offset: 0x{patches[0][0]:X}"
+
+
+def _build_kernel_stub_vm_map_protect():
+    """'vm_map_protect(' + ADRP/ADD + TBNZ bit>=24 forward."""
+    blob = _make_kernel_blob(b"vm_map_protect(\x00")
+    blob[0xFF0:0xFF4] = PACIBSP
+    blob[0x1000:0x1004] = _asm("adrp x0, #0x0", addr=0x1000)
+    blob[0x1004:0x1008] = _asm("add x0, x0, #0x400")
+    blob[0x1010:0x1014] = _asm("tbnz x0, #24, #0x1050", addr=0x1010)
+    blob[0x2000:0x2004] = PACIBSP
+    return blob
+
+
+def test_kernel_jb_vm_map_protect():
+    """Verify patch_vm_map_protect patches TBNZ → unconditional B."""
+    blob = _build_kernel_stub_vm_map_protect()
+    p = _make_kernel_jb_patcher(blob)
+    result = p.patch_vm_map_protect()
+    assert result is True, "patch_vm_map_protect returned False"
+    patches = [x for x in p.patches if "vm_map_protect" in x[2]]
+    assert len(patches) == 1, f"expected 1 patch, got {len(patches)}"
+    assert patches[0][0] == 0x1010, f"wrong offset: 0x{patches[0][0]:X}"
+
+
+def _build_kernel_stub_dounmount():
+    """'dounmount:' + ADRP/ADD + BL to func with MAC check pattern."""
+    blob = _make_kernel_blob(b"dounmount:\x00")
+    # Caller function
+    blob[0xFF0:0xFF4] = PACIBSP
+    blob[0x1000:0x1004] = _asm("adrp x0, #0x0", addr=0x1000)
+    blob[0x1004:0x1008] = _asm("add x0, x0, #0x400")
+    blob[0x1010:0x1014] = _asm("bl #0x7F0", addr=0x1010)  # → 0x1800
+    blob[0x1100:0x1104] = PACIBSP  # caller func_end
+    # Target function with MOV w1,#0; MOV x2,#0; BL pattern
+    blob[0x1800:0x1804] = PACIBSP
+    blob[0x1804:0x1808] = _asm("mov w1, #0")
+    blob[0x1808:0x180C] = _asm("mov x2, #0")
+    blob[0x180C:0x1810] = _asm("bl #0x100", addr=0x180C)
+    blob[0x1900:0x1904] = PACIBSP  # target func_end
+    return blob
+
+
+def test_kernel_jb_dounmount():
+    """Verify patch_dounmount NOPs the MAC check BL."""
+    blob = _build_kernel_stub_dounmount()
+    p = _make_kernel_jb_patcher(blob)
+    result = p.patch_dounmount()
+    assert result is True, "patch_dounmount returned False"
+    patches = [x for x in p.patches if "dounmount" in x[2]]
+    assert len(patches) == 1, f"expected 1 patch, got {len(patches)}"
+    assert patches[0][0] == 0x180C, f"wrong offset: 0x{patches[0][0]:X}"
+    assert patches[0][1] == b'\x1f\x20\x03\xd5', "patch is not NOP"
+
+
 def main():
     print("=== JB Patcher Self-Test ===\n")
 
@@ -282,6 +428,10 @@ def main():
     check("IBootJBPatcher nonce patch on synthetic iBSS", test_iboot_jb_nonce_patch)
     check("TXMJBPatcher get-task-allow patch on synthetic TXM", test_txm_jb_get_task_allow_patch)
     check("TXMJBPatcher developer-mode bypass on synthetic TXM", test_txm_jb_developer_mode_bypass)
+    check("KernelJBPatcher io_secure_bsd_root on synthetic blob", test_kernel_jb_io_secure_bsd_root)
+    check("KernelJBPatcher shared_region_map on synthetic blob", test_kernel_jb_shared_region_map)
+    check("KernelJBPatcher vm_map_protect on synthetic blob", test_kernel_jb_vm_map_protect)
+    check("KernelJBPatcher dounmount on synthetic blob", test_kernel_jb_dounmount)
 
     print(f"\n=== Results: {OK} passed, {FAIL} failed ===")
 

@@ -12,3 +12,4 @@
 2026-03-19 | ASSET | Added 3 synthetic ARM64 bytecode tests to test_patchers_jb.py (iboot nonce, txm get-task-allow, txm developer-mode) — total 9 tests
 2026-03-19 | FIX | Pre-PR audit patches-jb: added docstrings to kernel_jb.py find_all/apply, updated CLAUDE.md from 19/22 to 22/22 PASSING, added test_patchers_jb.py to diff table. Verdict: READY
 2026-03-20 | ASSET | Committed pending patches-jb changes before PR: kernel_jb.py docstrings, test_patchers_jb.py +3 synthetic tests, AGENTS.md status update, plans/pre-pr-audit.md
+2026-03-20 | ASSET | Expanded test_patchers_jb.py: added 4 synthetic kernel_jb tests (io_secure_bsd_root, shared_region_map, vm_map_protect, dounmount), total now 13
